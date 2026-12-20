@@ -79,14 +79,15 @@ func FindBest(ocrItems []Item, candidates []string) *Result {
 	tierACandidates := make([]string, len(candidates))
 	tierBCandidates := make([]string, len(candidates))
 	for i, c := range candidates {
-		tierACandidates[i] = StripSeparators(c)
-		tierBCandidates[i] = StripASCIIAlnum(tierACandidates[i])
+		tierACandidates[i] = foldRomanNumerals(StripSeparators(c))
+		// Tier B 使用未折叠的罗马数字，避免 Ⅰ / Ⅱ 被当作 ASCII 字母剥除后互相误匹配
+		tierBCandidates[i] = StripASCIIAlnum(StripSeparators(c))
 	}
 
 	sortedItems := SortItemsByPosition(ocrItems)
 
 	for _, item := range sortedItems {
-		ocrA := StripSeparators(item.Text)
+		ocrA := foldRomanNumerals(StripSeparators(item.Text))
 		if ocrA == "" {
 			continue
 		}
@@ -109,7 +110,7 @@ func FindBest(ocrItems []Item, candidates []string) *Result {
 		if trimmed == "" {
 			continue
 		}
-		ocrA := StripSeparators(trimmed)
+		ocrA := foldRomanNumerals(StripSeparators(trimmed))
 		if ocrA == "" {
 			continue
 		}
@@ -177,6 +178,20 @@ var latinDiacriticFold = map[rune]rune{
 	'ź': 'z', 'ż': 'z', 'ž': 'z',
 }
 
+// cjkGlyphFold 统一 OCR 会混淆的同字异体。
+// 日文货品名 "芽針注射剤Ⅱ" 在选中状态下会被识别成 "芽針注射剂Ⅱ"。
+var cjkGlyphFold = map[rune]rune{
+	'剂': '剤',
+}
+
+// romanNumeralFold 把罗马数字字符折为 ASCII 字母，键为 StripSeparators 转换后的小写形式。
+// 日文数据表写的是 "Ⅰ" / "Ⅱ"，OCR 结果则是 "I" / "II"。
+var romanNumeralFold = strings.NewReplacer("ⅰ", "i", "ⅱ", "ii", "ⅲ", "iii", "ⅳ", "iv", "ⅴ", "v")
+
+func foldRomanNumerals(s string) string {
+	return romanNumeralFold.Replace(s)
+}
+
 // ocrBarGlyphs 是货品列表左侧竖线分隔符可能被 OCR 认成的字符。
 // 这条竖线紧贴货品名左侧，识别后常被粘进名字里：
 // "|LC Wuling Battery" -> "ILC Wuling Battery"。
@@ -218,6 +233,10 @@ func StripSeparators(s string) string {
 			continue
 		}
 		if folded, ok := latinDiacriticFold[unicode.ToLower(r)]; ok {
+			b.WriteRune(folded)
+			continue
+		}
+		if folded, ok := cjkGlyphFold[r]; ok {
 			b.WriteRune(folded)
 			continue
 		}

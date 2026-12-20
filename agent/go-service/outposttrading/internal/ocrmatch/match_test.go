@@ -78,3 +78,42 @@ func TestFindBestCJKUnchanged(t *testing.T) {
 func box(x, y int) maa.Rect {
 	return maa.Rect{x, y, 10, 10}
 }
+
+func TestFindBestRomanNumerals(t *testing.T) {
+	candidates := []string{"建設地Ⅰ", "建設地Ⅱ", "建設地Ⅲ"}
+	tests := []struct {
+		text string
+		want string
+	}{
+		{"建設地I", "建設地Ⅰ"},
+		{"建設地II", "建設地Ⅱ"},
+		{"建設地Ⅱ", "建設地Ⅱ"},
+		{"建設地 III", "建設地Ⅲ"},
+		// 数字缺失或无法识别时不能猜测
+		{"建設地", ""},
+		{"建設地X", ""},
+	}
+	for _, tt := range tests {
+		got := ""
+		if r := FindBest([]Item{{Text: tt.text}}, candidates); r != nil {
+			got = r.Candidate
+		}
+		if got != tt.want {
+			t.Errorf("FindBest(%q) = %q, want %q", tt.text, got, tt.want)
+		}
+	}
+}
+
+func TestFindBestJapaneseSyringeGlyph(t *testing.T) {
+	candidates := []string{"芽針注射剤Ⅰ", "芽針注射剤Ⅱ"}
+	for text, want := range map[string]string{
+		"芽針注射剂Ⅱ":  "芽針注射剤Ⅱ",
+		"芽針注射剂II": "芽針注射剤Ⅱ",
+		"芽針注射剤I":  "芽針注射剤Ⅰ",
+	} {
+		r := FindBest([]Item{{Text: text}}, candidates)
+		if r == nil || r.Candidate != want {
+			t.Errorf("FindBest(%q) = %+v, want %q", text, r, want)
+		}
+	}
+}
